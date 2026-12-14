@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted administrator account authorized to manage users, withdrawal requests, and profit/loss ledger.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the admin." },
+        "email": { "type": "string", "description": "Verified email address of the admin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when admin was registered." }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "User profile, synced coin/diamond balances, daily streak state, and completed reward IDs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email from Google Sign-In (PII, restricted)." },
+        "referralCode": { "type": "string", "description": "Unique user referral code." },
+        "referredBy": { "type": "string", "description": "Optional referral code used on onboarding." },
+        "coins": { "type": "integer", "description": "Current redeemable coin balance." },
+        "diamonds": { "type": "integer", "description": "Current diamond balance." },
+        "lifetimeCoins": { "type": "integer", "description": "Total cumulative coins earned." },
+        "streakDays": { "type": "integer", "description": "Current 1..7 daily check-in streak." },
+        "lastCheckInDay": { "type": "string", "description": "UTC date string of last daily check-in." },
+        "lastChestDay": { "type": "string", "description": "UTC date string of last diamond chest claim." },
+        "spinsRemaining": { "type": "integer", "description": "Remaining lucky wheel spins." },
+        "totalSpinsCount": { "type": "integer", "description": "Lifetime spins completed." },
+        "totalTasksCompleted": { "type": "integer", "description": "Lifetime reward tasks completed." },
+        "completedVideoIds": { "type": "array", "description": "IDs of claimed Watch & Earn clips." },
+        "completedOfferIds": { "type": "array", "description": "IDs of completed Super Offers." },
+        "claimedPartnerGameIds": { "type": "array", "description": "IDs of claimed arcade quests." },
+        "claimedDiamondQuestIds": { "type": "array", "description": "IDs of claimed diamond milestones." },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"], "description": "Account status managed by Admin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of account creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId", "displayName", "email", "referralCode", "coins", "diamonds",
+        "lifetimeCoins", "streakDays", "lastCheckInDay", "lastChestDay",
+        "spinsRemaining", "totalSpinsCount", "totalTasksCompleted",
+        "completedVideoIds", "completedOfferIds", "claimedPartnerGameIds",
+        "claimedDiamondQuestIds", "accountStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable ledger entry for user coin and diamond changes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "titleEn": { "type": "string", "description": "English transaction title." },
+        "titleBn": { "type": "string", "description": "Bengali transaction title." },
+        "titleHi": { "type": "string", "description": "Hindi transaction title." },
+        "coinsDelta": { "type": "integer", "description": "Signed coin change." },
+        "diamondsDelta": { "type": "integer", "description": "Signed diamond change." },
+        "txType": { "type": "string", "enum": ["EARNED", "CONVERTED", "WITHDRAWAL", "ADMIN_ADJUSTMENT"], "description": "Transaction category." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "titleEn", "titleBn", "titleHi", "coinsDelta", "diamondsDelta", "txType", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "User payout request reviewed and approved/rejected by Admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "userName": { "type": "string", "description": "Requester display name." },
+        "userEmail": { "type": "string", "description": "Requester email." },
+        "method": { "type": "string", "enum": ["UPI", "PAYPAL", "BANK", "GIFT_CARD"], "description": "Payout channel." },
+        "coinsAmount": { "type": "integer", "description": "Coins requested for withdrawal." },
+        "estimatedValueInr": { "type": "number", "description": "Estimated monetary payout value in INR." },
+        "destinationId": { "type": "string", "description": "Destination UPI/PayPal/Bank identifier." },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"], "description": "Review status." },
+        "adminNote": { "type": "string", "description": "Optional note from Admin review." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of submission." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last status change." }
+      },
+      "required": ["userId", "userName", "userEmail", "method", "coinsAmount", "estimatedValueInr", "destinationId", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformLedgerEntry": {
+      "title": "PlatformLedgerEntry",
+      "description": "Admin-managed revenue and expense records powering the Profit & Loss dashboard.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Entry description." },
+        "category": { "type": "string", "enum": ["AD_REVENUE", "OFFERWALL_REVENUE", "SPONSOR_REVENUE", "PAYOUT_COST", "OPERATING_COST"], "description": "Financial category." },
+        "entryType": { "type": "string", "enum": ["REVENUE", "EXPENSE"], "description": "Revenue or expense direction." },
+        "amountUsd": { "type": "number", "description": "Amount in INR/currency units." },
+        "createdByUid": { "type": "string", "description": "Admin UID who created this entry." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["title", "category", "entryType", "amountUsd", "createdByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Registry of verified admin accounts."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User reward accounts, balances, and progress."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "User-scoped immutable wallet transaction history."
+    },
+    "/withdrawal_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Withdrawal requests created by users and managed by admins."
+    },
+    "/platform_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/PlatformLedgerEntry" },
+      "description": "Admin profit and loss financial ledger."
+    }
+  }
+}

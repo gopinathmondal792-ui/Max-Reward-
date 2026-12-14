@@ -1,0 +1,6 @@
+{
+  "name": "Max Reward",
+  "description": "Blue and white rewards app with daily tasks, video rewards, super offers, mini-games, diamond quests, spin wheel, wallet, demo withdrawal requests, and Bengali, English, and Hindi support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

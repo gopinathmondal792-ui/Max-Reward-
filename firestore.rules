@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'gopinathmondal792@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidStringList(listVal) {
+      return listVal is list &&
+        listVal.size() <= 50 &&
+        (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 20 &&
+        (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 20)) &&
+        data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+        data.diamonds is int && data.diamonds >= 0 && data.diamonds <= 10000000 &&
+        data.lifetimeCoins is int && data.lifetimeCoins >= 0 && data.lifetimeCoins <= 100000000 &&
+        data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 7 &&
+        data.lastCheckInDay is string && data.lastCheckInDay.size() <= 20 &&
+        data.lastChestDay is string && data.lastChestDay.size() <= 20 &&
+        data.spinsRemaining is int && data.spinsRemaining >= 0 && data.spinsRemaining <= 1000 &&
+        data.totalSpinsCount is int && data.totalSpinsCount >= 0 && data.totalSpinsCount <= 1000000 &&
+        data.totalTasksCompleted is int && data.totalTasksCompleted >= 0 && data.totalTasksCompleted <= 1000000 &&
+        isValidStringList(data.completedVideoIds) &&
+        isValidStringList(data.completedOfferIds) &&
+        isValidStringList(data.claimedPartnerGameIds) &&
+        isValidStringList(data.claimedDiamondQuestIds) &&
+        data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 120 &&
+        data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 160 &&
+        data.titleHi is string && data.titleHi.size() >= 1 && data.titleHi.size() <= 160 &&
+        data.coinsDelta is int && data.coinsDelta >= -1000000 && data.coinsDelta <= 1000000 &&
+        data.diamondsDelta is int && data.diamondsDelta >= -100000 && data.diamondsDelta <= 100000 &&
+        data.txType in ['EARNED', 'CONVERTED', 'WITHDRAWAL', 'ADMIN_ADJUSTMENT'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidWithdrawalRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
+        data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 120 &&
+        data.method in ['UPI', 'PAYPAL', 'BANK', 'GIFT_CARD'] &&
+        data.coinsAmount is int && data.coinsAmount >= 500 && data.coinsAmount <= 1000000 &&
+        data.estimatedValueInr is number && data.estimatedValueInr >= 0 && data.estimatedValueInr <= 10000000 &&
+        data.destinationId is string && data.destinationId.size() >= 4 && data.destinationId.size() <= 120 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 200)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.category in ['AD_REVENUE', 'OFFERWALL_REVENUE', 'SPONSOR_REVENUE', 'PAYOUT_COST', 'OPERATING_COST'] &&
+        data.entryType in ['REVENUE', 'EXPENSE'] &&
+        data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 10000000 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Trusted Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(adminUid) &&
+        incoming().keys().hasAll(['uid', 'email', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        incoming().uid == adminUid &&
+        incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 120 &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        ((isBootstrappedAdminEmail() && request.auth.uid == adminUid) || isAdmin());
+      allow update, delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // User Accounts & Synced Balances
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().accountStatus == 'ACTIVE' &&
+        incoming().coins >= 0 && incoming().coins <= 250 &&
+        incoming().diamonds == 0 &&
+        incoming().lifetimeCoins == incoming().coins &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'email', 'referralCode', 'coins', 'diamonds',
+          'lifetimeCoins', 'streakDays', 'lastCheckInDay', 'lastChestDay',
+          'spinsRemaining', 'totalSpinsCount', 'totalTasksCompleted',
+          'completedVideoIds', 'completedOfferIds', 'claimedPartnerGameIds',
+          'claimedDiamondQuestIds', 'accountStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'email', 'referralCode', 'referredBy', 'coins', 'diamonds',
+          'lifetimeCoins', 'streakDays', 'lastCheckInDay', 'lastChestDay',
+          'spinsRemaining', 'totalSpinsCount', 'totalTasksCompleted',
+          'completedVideoIds', 'completedOfferIds', 'claimedPartnerGameIds',
+          'claimedDiamondQuestIds', 'accountStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isOwner(userId) &&
+            existing().accountStatus == 'ACTIVE' &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().email == existing().email &&
+            incoming().referralCode == existing().referralCode &&
+            incoming().coins <= existing().coins + 500 &&
+            incoming().diamonds <= existing().diamonds + 50 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'coins', 'diamonds', 'lifetimeCoins', 'streakDays',
+              'lastCheckInDay', 'lastChestDay', 'spinsRemaining', 'totalSpinsCount',
+              'totalTasksCompleted', 'completedVideoIds', 'completedOfferIds',
+              'claimedPartnerGameIds', 'claimedDiamondQuestIds', 'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'coins', 'diamonds', 'lifetimeCoins', 'accountStatus', 'displayName', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // User-scoped immutable transactions subcollection
+      match /transactions/{txId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(txId) &&
+          incoming().keys().hasAll([
+            'userId', 'titleEn', 'titleBn', 'titleHi',
+            'coinsDelta', 'diamondsDelta', 'txType', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'titleEn', 'titleBn', 'titleHi',
+            'coinsDelta', 'diamondsDelta', 'txType', 'createdAt'
+          ]) &&
+          isValidTransaction(incoming(), userId) &&
+          (
+            (isOwner(userId) && incoming().txType in ['EARNED', 'CONVERTED', 'WITHDRAWAL']) ||
+            isAdmin()
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // Withdrawal Requests (User submits PENDING, Admin reviews APPROVED/REJECTED)
+    match /withdrawal_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll([
+          'userId', 'userName', 'userEmail', 'method', 'coinsAmount',
+          'estimatedValueInr', 'destinationId', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'method', 'coinsAmount',
+          'estimatedValueInr', 'destinationId', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidWithdrawalRequest(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidWithdrawalRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().coinsAmount == existing().coinsAmount &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        existing().status == 'PENDING' &&
+        incoming().status in ['APPROVED', 'REJECTED'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Admin Profit & Loss Ledger
+    match /platform_ledger/{entryId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(entryId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().keys().hasAll(['title', 'category', 'entryType', 'amountUsd', 'createdByUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['title', 'category', 'entryType', 'amountUsd', 'createdByUid', 'createdAt']) &&
+        isValidLedgerEntry(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+  }
+}
